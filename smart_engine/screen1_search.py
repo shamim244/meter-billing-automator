@@ -39,7 +39,7 @@ class Screen1Search:
         t0 = time.time()
         self.d.shell("am start -n in.phoenix.bpdcl/in.phoenix.bpdcl.ConsumerSearchActivity --activity-clear-top")
 
-        # 2. Enter CA number into bh_AccNo1search
+        # 2. Enter CA number into bh_AccNo1search (verify in.phoenix.bpdcl is foreground before any fallback tap)
         input_field = self.d(resourceId="in.phoenix.bpdcl:id/bh_AccNo1search")
         if input_field.wait(timeout=2.0):
             try:
@@ -49,6 +49,22 @@ class Screen1Search:
             input_field.set_text(str(ca_number))
             input_method = "set_text"
         else:
+            pkg, act = fast_get_current_activity(self.d)
+            if "in.phoenix.bpdcl" not in pkg:
+                err_msg = f"in.phoenix.bpdcl crashed or failed to open (foreground: {pkg or 'unknown'}/{act or 'unknown'})"
+                print(f"  [!] {err_msg}. Aborting to avoid tapping wrong app.")
+                self.telemetry.log_interaction(
+                    trace_id=trace_id,
+                    step_num=1,
+                    screen_name="Screen 1",
+                    activity=act or "Unknown",
+                    action_name="app_launch_failed",
+                    how_method="foreground_guard",
+                    duration_ms=int((time.time() - t0) * 1000),
+                    status="FAILED",
+                    alert_message=err_msg
+                )
+                return False
             self.d.shell(f"input tap 727 543; input text {ca_number}")
             input_method = "shell_text"
 
@@ -103,7 +119,7 @@ class Screen1Search:
         t_start = time.time()
         while time.time() - t_start < timeout:
             # Fast check if BillingManual is reached (via fast activity check or PresentStatus1)
-            _, act = fast_get_current_activity(self.d)
+            pkg, act = fast_get_current_activity(self.d)
             ps_btn = self.d(resourceId="in.phoenix.bpdcl:id/PresentStatus1")
 
             if "BillingManual" in act or ps_btn.exists(timeout=0.05):
@@ -140,6 +156,22 @@ class Screen1Search:
                     duration_ms=elapsed_ms,
                     status="ALERT_INTERCEPTED",
                     alert_message=f"{title}: {msg}"
+                )
+                return False
+
+            # Fail fast if app crashed back to launcher
+            if pkg and ("launcher" in pkg.lower() or "crashbox" in pkg.lower()):
+                err_msg = f"in.phoenix.bpdcl exited unexpectedly (foreground: {pkg}/{act})"
+                print(f"  [!] {err_msg}")
+                self.telemetry.log_interaction(
+                    trace_id=trace_id,
+                    step_num=3,
+                    screen_name="Screen 1",
+                    activity=act or "Unknown",
+                    action_name="app_crashed_during_search",
+                    duration_ms=int((time.time() - t_start) * 1000),
+                    status="FAILED",
+                    alert_message=err_msg
                 )
                 return False
 

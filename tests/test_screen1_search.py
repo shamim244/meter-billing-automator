@@ -95,5 +95,31 @@ class TestScreen1Search(unittest.TestCase):
         res = s1.search_consumer("99999999999", timeout=1.0)
         self.assertFalse(res)
 
+    def test_search_consumer_aborts_on_crash_without_fallback_tap(self):
+        mock_d = MagicMock()
+        mock_d.app_current.return_value = {
+            "activity": "com.android.launcher.Launcher",
+            "package": "com.android.launcher"
+        }
+
+        acc_field = MagicMock()
+        acc_field.wait = MagicMock(return_value=False)
+
+        def selector_side_effect(resourceId=None, text=None):
+            if resourceId == "in.phoenix.bpdcl:id/bh_AccNo1search":
+                return acc_field
+            elem = MagicMock()
+            elem.exists = MagicMock(return_value=False)
+            return elem
+
+        mock_d.side_effect = selector_side_effect
+
+        s1 = Screen1Search(device=mock_d)
+        res = s1.search_consumer("10230047179", timeout=1.0)
+        self.assertFalse(res)
+        # Must never blindly tap coordinates (e.g. launcher app icons) when app isn't foreground
+        mock_d.click.assert_not_called()
+        self.assertFalse(any("input tap 727 543" in str(c) for c in mock_d.shell.call_args_list))
+
 if __name__ == "__main__":
     unittest.main()
