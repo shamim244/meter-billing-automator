@@ -1,0 +1,6 @@
+{
+  "pause": "ctrl+p",
+  "resume": "ctrl+r",
+  "skip": "ctrl+n",
+  "stop": "ctrl+x"
+}
